@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: uv sync --extra dev --python ${{ matrix.python-version }}
+
+      - name: Lint with Ruff
+        run: >-
+          uv run --python ${{ matrix.python-version }}
+          ruff check aws_finops tests app.py aws_services.py bedrock_utils.py bedrock_agent/agent_app.py
+
+      - name: Run pytest
+        run: uv run --python ${{ matrix.python-version }} pytest -v
+
+      - name: CLI smoke test (mock mode)
+        run: |
+          uv run --python ${{ matrix.python-version }} aws-finops idle --mock --format json | \
+          uv run --python ${{ matrix.python-version }} python -c "import json, sys; data = json.load(sys.stdin); assert isinstance(data, dict) and (data.get('is_mock') is True or data.get('data_source') == 'synthetic_mock'), f'Unexpected CLI output: {data}'"
+
+      - name: Stdio MCP handshake smoke test (mock mode)
+        run: |
+          uv run --python ${{ matrix.python-version }} python - <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          requests = [
+              {
+                  "jsonrpc": "2.0",
+                  "id": 1,
+                  "method": "initialize",
+                  "params": {
+                      "protocolVersion": "2024-11-05",
+                      "capabilities": {},
+                      "clientInfo": {"name": "ci-smoke", "version": "1.0.0"},
+                  },
+              },
+              {
+                  "jsonrpc": "2.0",
+                  "method": "notifications/initialized",
+                  "params": {},
+              },
+              {
+                  "jsonrpc": "2.0",
+                  "id": 2,
+                  "method": "tools/list",
+                  "params": {},
+              },
+              {
+                  "jsonrpc": "2.0",
+                  "id": 3,
+                  "method": "tools/call",
+                  "params": {
+                      "name": "aws_finops_idle_resources",
+                      "arguments": {},
+                  },
+              },
+          ]
+
+          payload = "\n".join(json.dumps(req) for req in requests) + "\n"
+          proc = subprocess.run(
+              [sys.executable, "-m", "aws_finops.mcp_server", "--mock"],
+              input=payload,
+              text=True,
+              capture_output=True,
+              check=True,
+              timeout=30,
+          )
+
+          lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+          responses = {}
+          for line in lines:
+              msg = json.loads(line)
+              assert msg.get("jsonrpc") == "2.0", f"Invalid JSON-RPC frame: {msg}"
+              if "id" in msg:
+                  responses[msg["id"]] = msg
+
+          assert 1 in responses and "result" in responses[1] and "error" not in responses[1], responses
+          assert 2 in responses and "tools" in responses[2].get("result", {}), responses
+          tool_names = [t.get("name") for t in responses[2]["result"]["tools"]]
+          assert "aws_finops_idle_resources" in tool_names, tool_names
+
+          assert 3 in responses and "result" in responses[3] and "error" not in responses[3], responses
+          call_result = responses[3]["result"]
+          assert not call_result.get("isError"), call_result
+          assert isinstance(call_result.get("content"), list) and call_result["content"], call_result
+          print(f"MCP smoke test passed: {len(tool_names)} tools registered.")
+          PY
