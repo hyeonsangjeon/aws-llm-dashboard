@@ -1,9 +1,20 @@
 update.txt
+# OS junk
+.DS_Store
+**/.DS_Store
+Thumbs.db
+
 # Byte-compiled / optimized files
 __pycache__/
 *.py[cod]
 *$py.class
 .vscode/
+
+# Environment & local secrets
+.env
+.env.local
+*.local
+
 # Virtual environments
 .env/
 .venv/
@@ -27,10 +38,14 @@ eggs/
 pip-log.txt
 pip-delete-this-directory.txt
 
-# Unit test / coverage reports
+# Unit test / coverage / linter reports
 .tox/
 .nox/
+.pytest_cache/
+.ruff_cache/
 .coverage
+.coverage*
+htmlcov/
 cache/
 nosetests.xml
 coverage.xml

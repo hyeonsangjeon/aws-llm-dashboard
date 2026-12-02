@@ -1,78 +1,92 @@
-import streamlit as st
-import agent_lib as glib
-import pandas as pd
-import uuid
 import json
-import plotly.graph_objects as go
-import guardrails
+import os
 import re
+import uuid
+from pathlib import Path
+
+import agent_lib as glib
+import guardrails
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
 
 # config
-AGENT_ID = "NGK1G2NQP2"
-AGENT_ALIAS_ID = "PJKGMNTGGR"
+AGENT_ID = os.getenv("BEDROCK_AGENT_ID", "")
+AGENT_ALIAS_ID = os.getenv("BEDROCK_AGENT_ALIAS_ID", "")
 
 # Load language data from JSON file
-with open('./localization.json', 'r', encoding='utf-8') as f:
+with Path(__file__).with_name("localization.json").open("r", encoding="utf-8") as f:
     LANG = json.load(f)
 
-# # functions
-# def display_today(trace_container, trace):
-#     print("trace_container : ", trace_container)
-#     print("trace : ", trace)
-#     today_date = json.loads(trace.get('observation', {}).get('actionGroupInvocationOutput', {}).get('text'))
-#     trace_container.markdown(f"**{LANG[lang]['today_date']}**")
-#     trace_container.write(f"{today_date}")
 
-# def display_company_profile(trace_container, trace):
-#     print("display_company_profile trace_container : ", trace_container)
-#     print("display_company_profile trace : ", trace)
-#     company_profile = json.loads(trace.get('observation', {}).get('actionGroupInvocationOutput', {}).get('text'))
-#     df = pd.DataFrame.from_dict(company_profile, orient='index', columns=['Information'])
-#     trace_container.markdown(f"**{LANG[lang]['company_profile']}**")
-#     trace_container.dataframe(df, use_container_width=True)
+def display_today(trace_container, trace, lang):
+    today_text = trace.get("observation", {}).get("actionGroupInvocationOutput", {}).get("text")
+    if not today_text:
+        return
+    today_date = json.loads(today_text)
+    trace_container.markdown(f"**{LANG[lang]['today_date']}**")
+    trace_container.write(f"{today_date}")
 
-# def display_stock_chart(trace_container, trace):
-#     chart_text = trace.get('observation', {}).get('actionGroupInvocationOutput', {}).get('text')
-#     chart_data = json.loads(chart_text)
-#     print("display_stock_chart trace_container : ", trace_container)
-#     print("display_stock_chart trace : ", trace)
-#     df = pd.DataFrame.from_dict(chart_data, orient='index')
-#     df.index = pd.to_datetime(df.index)
-#     df = df.sort_index()
 
-#     fig = go.Figure(
-#         data=[
-#             go.Candlestick(
-#                 x=df.index,
-#                 open=df['Open'],
-#                 high=df['High'],
-#                 low=df['Low'],
-#                 close=df['Close']
-#             )
-#         ]
-#     )
-#     fig.update_layout(xaxis_title=LANG[lang]['chart_date'], yaxis_title=LANG[lang]['chart_price'])
+def display_company_profile(trace_container, trace, lang):
+    profile_text = trace.get("observation", {}).get("actionGroupInvocationOutput", {}).get("text")
+    if not profile_text:
+        return
+    company_profile = json.loads(profile_text)
+    df = pd.DataFrame.from_dict(company_profile, orient="index", columns=["Information"])
+    trace_container.markdown(f"**{LANG[lang]['company_profile']}**")
+    trace_container.dataframe(df, use_container_width=True)
 
-#     trace_container.markdown(f"**{LANG[lang]['candlestick_chart']}**")
-#     trace_container.plotly_chart(fig)
 
-# def display_stock_balance(trace_container, trace):
-#     balance_text = trace.get('observation', {}).get('actionGroupInvocationOutput', {}).get('text')
-#     balance = json.loads(balance_text)
+def display_stock_chart(trace_container, trace, lang):
+    chart_text = trace.get("observation", {}).get("actionGroupInvocationOutput", {}).get("text")
+    if not chart_text:
+        return
+    chart_data = json.loads(chart_text)
+    df = pd.DataFrame.from_dict(chart_data, orient="index")
+    df.index = pd.to_datetime(df.index)
+    df = df.sort_index()
 
-#     df = pd.DataFrame.from_dict(balance, orient='index').transpose()
+    fig = go.Figure(
+        data=[
+            go.Candlestick(
+                x=df.index,
+                open=df["Open"],
+                high=df["High"],
+                low=df["Low"],
+                close=df["Close"],
+            )
+        ]
+    )
+    fig.update_layout(
+        xaxis_title=LANG[lang]["chart_date"],
+        yaxis_title=LANG[lang]["chart_price"],
+    )
 
-#     trace_container.markdown(f"**{LANG[lang]['financial_statement']}**")
-#     trace_container.dataframe(df, use_container_width=True)
+    trace_container.markdown(f"**{LANG[lang]['candlestick_chart']}**")
+    trace_container.plotly_chart(fig)
 
-# def display_recommendations(trace_container, trace):
-#     recommendations_text = trace.get('observation', {}).get('actionGroupInvocationOutput', {}).get('text')
-#     recommendations = json.loads(recommendations_text)
 
-#     df = pd.DataFrame.from_dict(recommendations, orient='index').transpose()
+def display_stock_balance(trace_container, trace, lang):
+    balance_text = trace.get("observation", {}).get("actionGroupInvocationOutput", {}).get("text")
+    if not balance_text:
+        return
+    balance = json.loads(balance_text)
+    df = pd.DataFrame.from_dict(balance, orient="index").transpose()
+    trace_container.markdown(f"**{LANG[lang]['financial_statement']}**")
+    trace_container.dataframe(df, use_container_width=True)
 
-#     trace_container.markdown(f"**{LANG[lang]['analyst_recommendations']}**")
-#     trace_container.dataframe(df, use_container_width=True)
+
+def display_recommendations(trace_container, trace, lang):
+    recommendations_text = (
+        trace.get("observation", {}).get("actionGroupInvocationOutput", {}).get("text")
+    )
+    if not recommendations_text:
+        return
+    recommendations = json.loads(recommendations_text)
+    df = pd.DataFrame.from_dict(recommendations, orient="index").transpose()
+    trace_container.markdown(f"**{LANG[lang]['analyst_recommendations']}**")
+    trace_container.dataframe(df, use_container_width=True)
 
 # main page
 st.set_page_config(page_title="Stock Analyzer")
@@ -90,60 +104,65 @@ submit_button = st.button(LANG[lang]['analyze_button'], type="primary")
 trace_container = st.container()
 
 if submit_button and input_text:
-    with st.spinner(LANG[lang]['generating_response']):
-        response = glib.get_agent_response(
-            AGENT_ID,
-            AGENT_ALIAS_ID,
-            str(uuid.uuid4()),
-            input_text
+    if not AGENT_ID or not AGENT_ALIAS_ID:
+        st.warning(
+            "Set BEDROCK_AGENT_ID and BEDROCK_AGENT_ALIAS_ID environment variables to invoke a Bedrock Agent."
         )
+    else:
+        with st.spinner(LANG[lang]['generating_response']):
+            response = glib.get_agent_response(
+                AGENT_ID,
+                AGENT_ALIAS_ID,
+                str(uuid.uuid4()),
+                input_text
+            )
 
-        trace_container.subheader(LANG[lang]['bedrock_reasoning'])
+            trace_container.subheader(LANG[lang]['bedrock_reasoning'])
 
-        output_text = ""
-        function_name = ""
+            output_text = ""
+            function_name = ""
 
-        for event in response.get("completion"):
-            if "chunk" in event:
-                chunk = event["chunk"]
-                output_text += chunk["bytes"].decode()
+            for event in response.get("completion"):
+                if "chunk" in event:
+                    chunk = event["chunk"]
+                    output_text += chunk["bytes"].decode()
 
-            if "trace" in event:
-                each_trace = event["trace"]["trace"]
+                if "trace" in event:
+                    each_trace = event["trace"]["trace"]
 
-                if "orchestrationTrace" in each_trace:
-                    trace = event["trace"]["trace"]["orchestrationTrace"]
+                    if "orchestrationTrace" in each_trace:
+                        trace = event["trace"]["trace"]["orchestrationTrace"]
 
-                    if "rationale" in trace:
-                        with trace_container.chat_message("ai"):
-                            st.markdown(trace['rationale']['text'])
+                        if "rationale" in trace:
+                            with trace_container.chat_message("ai"):
+                                st.markdown(trace['rationale']['text'])
 
-                    elif function_name != "":
-                        if function_name == "get_today":
-                            display_today(trace_container, trace)
-                        elif function_name == "get_company_profile":
-                            display_company_profile(trace_container, trace)
-                        elif function_name == "get_stock_chart":
-                            display_stock_chart(trace_container, trace)
-                        elif function_name == "get_stock_balance":
-                            display_stock_balance(trace_container, trace)
-                        elif function_name == "get_recommendations":
-                            display_recommendations(trace_container, trace)
+                        elif function_name != "":
+                            if function_name == "get_today":
+                                display_today(trace_container, trace, lang)
+                            elif function_name == "get_company_profile":
+                                display_company_profile(trace_container, trace, lang)
+                            elif function_name == "get_stock_chart":
+                                display_stock_chart(trace_container, trace, lang)
+                            elif function_name == "get_stock_balance":
+                                display_stock_balance(trace_container, trace, lang)
+                            elif function_name == "get_recommendations":
+                                display_recommendations(trace_container, trace, lang)
 
-                        function_name = ""
+                            function_name = ""
 
-                    else:
-                        function_name = trace.get('invocationInput', {}).get('actionGroupInvocationInput', {}).get(
-                            'function', "")
+                        else:
+                            function_name = trace.get('invocationInput', {}).get('actionGroupInvocationInput', {}).get(
+                                'function', "")
 
-                elif "guardrailTrace" in each_trace:
-                    guardrails.display_guardrail_trace(trace_container, each_trace["guardrailTrace"])
+                    elif "guardrailTrace" in each_trace:
+                        guardrails.display_guardrail_trace(trace_container, each_trace["guardrailTrace"])
 
-        trace_container.divider()
-        trace_container.subheader(LANG[lang]['analysis_report'])
-        styled_text = re.sub(
-            r'\{([^}]+)\}',
-            r'<span style="background-color: #ffd700; padding: 2px 6px; border-radius: 3px; font-weight: bold; color: #1e1e1e;">\1</span>',
-            output_text
-        )
-        trace_container.markdown(styled_text, unsafe_allow_html=True)
+            trace_container.divider()
+            trace_container.subheader(LANG[lang]['analysis_report'])
+            styled_text = re.sub(
+                r'\{([^}]+)\}',
+                r'<span style="background-color: #ffd700; padding: 2px 6px; border-radius: 3px; font-weight: bold; color: #1e1e1e;">\1</span>',
+                output_text
+            )
+            trace_container.markdown(styled_text, unsafe_allow_html=True)

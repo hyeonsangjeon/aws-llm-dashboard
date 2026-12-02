@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aws-llm-dashboard"
+version = "0.2.0"
+description = "Read-only AWS FinOps MCP server, CLI, and Streamlit dashboard for idle GPU/EC2, Bedrock token costs, and spend anomalies"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+dependencies = [
+    "boto3>=1.35,<2",
+    "numpy>=1.26,<3",
+    "pandas>=2.2,<3",
+    "plotly>=5.24,<7",
+    "streamlit>=1.40,<2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0,<9",
+    "ruff>=0.8,<1",
+]
+
+[project.scripts]
+aws-finops = "aws_finops.cli:main"
+aws-finops-mcp = "aws_finops.mcp_server:main"
+
+[tool.setuptools]
+packages = ["aws_finops"]
+py-modules = ["aws_services", "bedrock_utils"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "integration: live AWS integration tests (deselected by default)",
+]
+addopts = "-m 'not integration'"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = [
+    "examples",
+    "bedrock_agent/agent_lib.py",
+    "bedrock_agent/guardrails.py",
+    "bedrock_agent/lambda.py",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]

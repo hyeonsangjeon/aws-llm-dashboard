@@ -1,5 +1,5 @@
-streamlit
-boto3
-pandas
-plotly
-anthropic
+boto3>=1.35,<2
+numpy>=1.26,<3
+pandas>=2.2,<3
+plotly>=5.24,<7
+streamlit>=1.40,<2

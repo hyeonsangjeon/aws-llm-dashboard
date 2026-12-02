@@ -1,0 +1,51 @@
+# AWS FinOps Dashboard & MCP Toolkit — 60-Second Self-Hosting
+#
+# 1. One-command demo (synthetic mock data, zero AWS credentials or API keys needed):
+#      docker compose up
+#
+# 2. Local Ollama LLM profile (private, loopback-only Ollama service):
+#      LLM_PROVIDER=ollama OLLAMA_BASE_URL=http://ollama:11434 LLM_ALLOWED_HOSTS=ollama \
+#        docker compose --profile ollama up
+#    Pull a model once inside the Ollama container:
+#      docker compose exec ollama ollama pull llama3.2
+#
+# 3. Live read-only AWS mode:
+#      - Attach iam/readonly-finops-policy.json to your IAM user or role.
+#      - Copy .env.example to .env and set AWS_FINOPS_MOCK=0 (plus AWS_DEFAULT_REGION).
+#      - Uncomment the read-only ~/.aws volume mount below (or pass AWS env credentials).
+#      - Run: docker compose up
+
+services:
+  dashboard:
+    build: .
+    ports:
+      - "${DASHBOARD_PORT:-8501}:8501"
+    environment:
+      AWS_FINOPS_MOCK: "${AWS_FINOPS_MOCK:-1}"
+      AWS_FINOPS_REDACT: "${AWS_FINOPS_REDACT:-1}"
+      LLM_PROVIDER: "${LLM_PROVIDER:-mock}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://127.0.0.1:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.2}"
+      OPENAI_BASE_URL: "${OPENAI_BASE_URL:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-4o-mini}"
+      BEDROCK_MODEL_ID: "${BEDROCK_MODEL_ID:-us.anthropic.claude-3-5-sonnet-20241022-v2:0}"
+      AWS_DEFAULT_REGION: "${AWS_DEFAULT_REGION:-us-east-1}"
+      LLM_ALLOWED_HOSTS: "${LLM_ALLOWED_HOSTS:-}"
+    # Uncomment for live read-only AWS mode (requires AWS_FINOPS_MOCK=0 and ~/.aws on host):
+    # volumes:
+    #   - ${HOME}/.aws:/home/appuser/.aws:ro
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles:
+      - ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  ollama_data:
